@@ -6,6 +6,8 @@
     <string name="play">Play</string>
     <string name="pause">Pausa</string>
     <string name="share_label">Riproduci in background</string>
-    <string name="next">Avanti</string>
-    <string name="previous">Indietro</string>
+    <string name="next">Avanti 10s</string>
+    <string name="previous">Indietro 10s</string>
+    <string name="prev_track">Precedente</string>
+    <string name="next_track">Prossimo</string>
 </resources>

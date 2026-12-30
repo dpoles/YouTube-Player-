@@ -48,12 +48,14 @@ class MainActivity : AppCompatActivity() {
             val js = when (i?.getStringExtra(PlaybackService.EXTRA_CMD)) {
                 PlaybackService.CMD_PLAY -> "v.play()"
                 PlaybackService.CMD_PAUSE -> "v.pause()"
+                PlaybackService.CMD_FWD -> "v.currentTime=Math.min(v.duration||1e9,v.currentTime+10)"
+                PlaybackService.CMD_BACK -> "v.currentTime=Math.max(0,v.currentTime-10)"
                 PlaybackService.CMD_NEXT ->
                     "var b=document.querySelector('.ytp-next-button,button[aria-label*=\"Next\" i],button[aria-label*=\"Successiv\" i]');" +
-                    "if(b){b.click()}else{v.currentTime=Math.min(v.duration||1e9,v.currentTime+10)}"
+                    "if(b){b.click()}"
                 PlaybackService.CMD_PREV ->
                     "var b=document.querySelector('.ytp-prev-button,button[aria-label*=\"Previous\" i],button[aria-label*=\"Precedente\" i]');" +
-                    "if(b&&v.currentTime<3){b.click()}else if(v.currentTime<3){v.currentTime=Math.max(0,v.currentTime-10)}else{v.currentTime=0}"
+                    "if(b&&v.currentTime<3){b.click()}else{v.currentTime=0}"
                 else -> return
             }
             web.evaluateJavascript(
@@ -65,10 +67,11 @@ class MainActivity : AppCompatActivity() {
     // Chiamato dal JS della pagina quando il video parte/si ferma.
     inner class Bridge {
         @JavascriptInterface
-        fun onState(playing: Boolean) {
+        fun onState(playing: Boolean, title: String?) {
             sendBroadcast(
                 Intent(PlaybackService.ACTION_STATE).setPackage(packageName)
                     .putExtra(PlaybackService.EXTRA_PLAYING, playing)
+                    .putExtra(PlaybackService.EXTRA_TITLE, title)
             )
         }
     }
@@ -84,7 +87,9 @@ class MainActivity : AppCompatActivity() {
           } catch(e) {}
           if (!window.__ytpHook) {
             window.__ytpHook = true;
-            var rep = function(e){ if (e.target && e.target.tagName === 'VIDEO') Android.onState(e.type !== 'pause' && e.type !== 'ended'); };
+            var ttl = function(){ var t = (navigator.mediaSession && navigator.mediaSession.metadata && navigator.mediaSession.metadata.title) || document.title || ''; return t.replace(/\s*-\s*YouTube\s*$/, ''); };
+            var rep = function(e){ if (e.target && e.target.tagName === 'VIDEO') { var pl = e.type !== 'pause' && e.type !== 'ended'; Android.onState(pl, ttl()); setTimeout(function(){ Android.onState(pl, ttl()); }, 1500); } };
+            document.addEventListener('loadedmetadata', rep, true);
             document.addEventListener('play', rep, true);
             document.addEventListener('playing', rep, true);
             document.addEventListener('pause', rep, true);
