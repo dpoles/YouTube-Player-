@@ -2,7 +2,6 @@ package com.example.ytplayer
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.PictureInPictureParams
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,7 +10,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -20,6 +18,16 @@ import android.webkit.WebViewClient
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+
+/** WebView che si dichiara sempre visibile, cosi' continua a girare a piena velocita' in background. */
+class BgWebView(context: Context) : WebView(context) {
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(View.VISIBLE)
+    }
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, View.VISIBLE)
+    }
+}
 
 class MainActivity : AppCompatActivity() {
 
@@ -79,7 +87,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        web = WebView(this)
+        web = BgWebView(this)
         setContentView(web)
 
         web.settings.apply {
@@ -155,15 +163,11 @@ class MainActivity : AppCompatActivity() {
         web.loadUrl(target ?: "https://m.youtube.com")
     }
 
-    // Premendo Home mentre guardi un video -> finestra Picture-in-Picture.
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT >= 26 && web.url?.contains("watch") == true) {
-            enterPictureInPictureMode(
-                PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
-            )
-        }
-    }
+    // Niente PiP: con Home l'app si riduce a icona e resta solo l'audio.
+    // Impedisce a Chromium di mettere la pagina in "background" (timer a 1 Hz => video a scatti).
+    override fun onPause() { super.onPause(); keepRunning() }
+    override fun onStop() { super.onStop(); keepRunning() }
+    private fun keepRunning() { web.onResume(); web.resumeTimers() }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
