@@ -1,0 +1,150 @@
+package com.example.ytplayer
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.view.View
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var web: WebView
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
+
+    private val stopReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            web.loadUrl("about:blank")
+            finishAndRemoveTask()
+        }
+    }
+
+    // Rende la pagina "sempre visibile" cosi' YouTube non mette in pausa in background.
+    private val keepAliveJs = """
+        (function(){
+          try {
+            Object.defineProperty(document,'hidden',{get:function(){return false}});
+            Object.defineProperty(document,'visibilityState',{get:function(){return 'visible'}});
+            document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation()},true);
+            window.addEventListener('blur',function(e){e.stopImmediatePropagation()},true);
+          } catch(e) {}
+        })();
+    """.trimIndent()
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        web = WebView(this)
+        setContentView(web)
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(v: WebView, url: String?, f: android.graphics.Bitmap?) {
+                v.evaluateJavascript(keepAliveJs, null)
+            }
+            override fun onPageFinished(v: WebView, url: String?) {
+                v.evaluateJavascript(keepAliveJs, null)
+            }
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                val host = r.url.host ?: return true
+                return !(host.endsWith("youtube.com") || host == "youtu.be" ||
+                        host.endsWith("google.com") || host.endsWith("gstatic.com"))
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View, cb: CustomViewCallback) {
+                customView = view; customCallback = cb
+                setContentView(view)
+            }
+            override fun onHideCustomView() {
+                customCallback?.onCustomViewHidden()
+                customView = null
+                setContentView(web)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+
+        ContextCompat.registerReceiver(
+            this, stopReceiver, IntentFilter(PlaybackService.ACTION_STOP),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.startForegroundService(this, Intent(this, PlaybackService::class.java))
+
+        if (savedInstanceState == null) load(intent) else web.restoreState(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        load(intent)
+    }
+
+    private fun load(i: Intent?) {
+        val url = when (i?.action) {
+            Intent.ACTION_VIEW -> i.data?.toString()
+            Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
+                ?.let { Regex("https?://\\S+").find(it)?.value }
+            else -> null
+        }
+        val target = url?.let { Uri.parse(it) }
+            ?.takeIf { it.host?.let { h -> h.endsWith("youtube.com") || h == "youtu.be" } == true }
+            ?.let { u ->
+                if (u.host == "youtu.be") "https://m.youtube.com/watch?v=${u.lastPathSegment}"
+                else u.toString().replace("://www.youtube.com", "://m.youtube.com")
+            }
+        web.loadUrl(target ?: "https://m.youtube.com")
+    }
+
+    // Premendo Home mentre guardi un video -> finestra Picture-in-Picture.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= 26 && web.url?.contains("watch") == true) {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+            )
+        }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        web.saveState(out)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            customView != null -> web.webChromeClient?.onHideCustomView()
+            web.canGoBack() -> web.goBack()
+            else -> moveTaskToBack(true) // non chiude: resta in riproduzione
+        }
+    }
+
+    // NOTA: volutamente niente web.onPause() qui, altrimenti l'audio si ferma.
+
+    override fun onDestroy() {
+        unregisterReceiver(stopReceiver)
+        stopService(Intent(this, PlaybackService::class.java))
+        web.destroy()
+        super.onDestroy()
+    }
+}
