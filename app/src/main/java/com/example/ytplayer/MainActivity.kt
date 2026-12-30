@@ -145,8 +145,12 @@ class MainActivity : AppCompatActivity() {
         val target = url?.let { Uri.parse(it) }
             ?.takeIf { it.host?.let { h -> h.endsWith("youtube.com") || h == "youtu.be" } == true }
             ?.let { u ->
-                if (u.host == "youtu.be") "https://m.youtube.com/watch?v=${u.lastPathSegment}"
-                else u.toString().replace("://www.youtube.com", "://m.youtube.com")
+                if (u.host == "youtu.be") {
+                    val t = u.getQueryParameter("t")?.let { "&t=$it" } ?: ""
+                    "https://m.youtube.com/watch?v=${u.lastPathSegment}$t"
+                } else {
+                    u.buildUpon().authority("m.youtube.com").build().toString()
+                }
             }
         web.loadUrl(target ?: "https://m.youtube.com")
     }

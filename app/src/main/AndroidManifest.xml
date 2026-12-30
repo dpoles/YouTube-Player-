@@ -33,12 +33,21 @@
                 <data android:host="m.youtube.com" />
                 <data android:host="youtu.be" />
             </intent-filter>
+        </activity>
+
+        <!-- Voce dedicata nel menu "Condividi" di YouTube -->
+        <activity-alias
+            android:name=".ShareTarget"
+            android:targetActivity=".MainActivity"
+            android:label="@string/share_label"
+            android:icon="@drawable/ic_launcher"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <service
             android:name=".PlaybackService"
