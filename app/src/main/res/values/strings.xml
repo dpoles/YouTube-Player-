@@ -3,4 +3,6 @@
     <string name="notif_title">Riproduzione in corso</string>
     <string name="notif_text">Tocca per tornare al player</string>
     <string name="stop">Chiudi</string>
+    <string name="play">Play</string>
+    <string name="pause">Pausa</string>
 </resources>

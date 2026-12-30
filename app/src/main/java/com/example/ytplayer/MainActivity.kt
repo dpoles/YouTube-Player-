@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -33,6 +34,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Comandi play/pausa dalla notifica / MediaSession.
+    private val commandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            val play = i?.getStringExtra(PlaybackService.EXTRA_CMD) == PlaybackService.CMD_PLAY
+            web.evaluateJavascript(
+                "(function(){var v=document.querySelector('video');if(v){v." +
+                        (if (play) "play()" else "pause()") + "}})();", null
+            )
+        }
+    }
+
+    // Chiamato dal JS della pagina quando il video parte/si ferma.
+    inner class Bridge {
+        @JavascriptInterface
+        fun onState(playing: Boolean) {
+            sendBroadcast(
+                Intent(PlaybackService.ACTION_STATE).setPackage(packageName)
+                    .putExtra(PlaybackService.EXTRA_PLAYING, playing)
+            )
+        }
+    }
+
     // Rende la pagina "sempre visibile" cosi' YouTube non mette in pausa in background.
     private val keepAliveJs = """
         (function(){
@@ -42,6 +65,14 @@ class MainActivity : AppCompatActivity() {
             document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation()},true);
             window.addEventListener('blur',function(e){e.stopImmediatePropagation()},true);
           } catch(e) {}
+          if (!window.__ytpHook) {
+            window.__ytpHook = true;
+            var rep = function(e){ if (e.target && e.target.tagName === 'VIDEO') Android.onState(e.type !== 'pause' && e.type !== 'ended'); };
+            document.addEventListener('play', rep, true);
+            document.addEventListener('playing', rep, true);
+            document.addEventListener('pause', rep, true);
+            document.addEventListener('ended', rep, true);
+          }
         })();
     """.trimIndent()
 
@@ -56,6 +87,7 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
         }
+        web.addJavascriptInterface(Bridge(), "Android")
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView, url: String?, f: android.graphics.Bitmap?) {
                 v.evaluateJavascript(keepAliveJs, null)
@@ -87,6 +119,10 @@ class MainActivity : AppCompatActivity() {
 
         ContextCompat.registerReceiver(
             this, stopReceiver, IntentFilter(PlaybackService.ACTION_STOP),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            this, commandReceiver, IntentFilter(PlaybackService.ACTION_COMMAND),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         ContextCompat.startForegroundService(this, Intent(this, PlaybackService::class.java))
@@ -143,6 +179,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         unregisterReceiver(stopReceiver)
+        unregisterReceiver(commandReceiver)
         stopService(Intent(this, PlaybackService::class.java))
         web.destroy()
         super.onDestroy()
