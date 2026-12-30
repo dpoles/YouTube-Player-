@@ -43,6 +43,8 @@ class PlaybackService : Service() {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = sendCommand(CMD_PLAY)
                 override fun onPause() = sendCommand(CMD_PAUSE)
+                override fun onSkipToNext() = sendCommand(CMD_NEXT)
+                override fun onSkipToPrevious() = sendCommand(CMD_PREV)
             })
             isActive = true
         }
@@ -59,6 +61,8 @@ class PlaybackService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_TOGGLE -> sendCommand(if (playing) CMD_PAUSE else CMD_PLAY)
+            ACTION_NEXT -> sendCommand(CMD_NEXT)
+            ACTION_PREV -> sendCommand(CMD_PREV)
         }
         startForegroundCompat()
         if (wakeLock == null) {
@@ -79,7 +83,8 @@ class PlaybackService : Service() {
         session?.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                        PlaybackState.ACTION_PLAY_PAUSE)
+                        PlaybackState.ACTION_PLAY_PAUSE or
+                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
                 .setState(
                     if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f
@@ -98,6 +103,14 @@ class PlaybackService : Service() {
             this, 2, Intent(this, PlaybackService::class.java).setAction(ACTION_TOGGLE),
             PendingIntent.FLAG_IMMUTABLE
         )
+        val next = PendingIntent.getService(
+            this, 3, Intent(this, PlaybackService::class.java).setAction(ACTION_NEXT),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val prev = PendingIntent.getService(
+            this, 4, Intent(this, PlaybackService::class.java).setAction(ACTION_PREV),
+            PendingIntent.FLAG_IMMUTABLE
+        )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, PlaybackService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE
@@ -111,13 +124,19 @@ class PlaybackService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_previous),
+                getString(R.string.previous), prev).build())
+            .addAction(Notification.Action.Builder(
                 android.graphics.drawable.Icon.createWithResource(this, toggleIcon), toggleLabel, toggle).build())
+            .addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_next),
+                getString(R.string.next), next).build())
             .addAction(Notification.Action.Builder(
                 android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
                 getString(R.string.stop), stop).build())
             .setStyle(Notification.MediaStyle()
                 .setMediaSession(session?.sessionToken)
-                .setShowActionsInCompactView(0, 1))
+                .setShowActionsInCompactView(0, 1, 2))
             .build()
     }
 
@@ -144,12 +163,16 @@ class PlaybackService : Service() {
     companion object {
         const val ACTION_STOP = "com.example.ytplayer.STOP"
         const val ACTION_TOGGLE = "com.example.ytplayer.TOGGLE"
+        const val ACTION_NEXT = "com.example.ytplayer.NEXT"
+        const val ACTION_PREV = "com.example.ytplayer.PREV"
         const val ACTION_STATE = "com.example.ytplayer.STATE"
         const val ACTION_COMMAND = "com.example.ytplayer.COMMAND"
         const val EXTRA_PLAYING = "playing"
         const val EXTRA_CMD = "cmd"
         const val CMD_PLAY = "play"
         const val CMD_PAUSE = "pause"
+        const val CMD_NEXT = "next"
+        const val CMD_PREV = "prev"
         private const val CHANNEL_ID = "playback"
     }
 }

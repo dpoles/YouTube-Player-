@@ -45,10 +45,19 @@ class MainActivity : AppCompatActivity() {
     // Comandi play/pausa dalla notifica / MediaSession.
     private val commandReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            val play = i?.getStringExtra(PlaybackService.EXTRA_CMD) == PlaybackService.CMD_PLAY
+            val js = when (i?.getStringExtra(PlaybackService.EXTRA_CMD)) {
+                PlaybackService.CMD_PLAY -> "v.play()"
+                PlaybackService.CMD_PAUSE -> "v.pause()"
+                PlaybackService.CMD_NEXT ->
+                    "var b=document.querySelector('.ytp-next-button,button[aria-label*=\"Next\" i],button[aria-label*=\"Successiv\" i]');" +
+                    "if(b){b.click()}else{v.currentTime=Math.min(v.duration||1e9,v.currentTime+10)}"
+                PlaybackService.CMD_PREV ->
+                    "var b=document.querySelector('.ytp-prev-button,button[aria-label*=\"Previous\" i],button[aria-label*=\"Precedente\" i]');" +
+                    "if(b&&v.currentTime<3){b.click()}else if(v.currentTime<3){v.currentTime=Math.max(0,v.currentTime-10)}else{v.currentTime=0}"
+                else -> return
+            }
             web.evaluateJavascript(
-                "(function(){var v=document.querySelector('video');if(v){v." +
-                        (if (play) "play()" else "pause()") + "}})();", null
+                "(function(){var v=document.querySelector('video');if(!v)return;$js})();", null
             )
         }
     }
