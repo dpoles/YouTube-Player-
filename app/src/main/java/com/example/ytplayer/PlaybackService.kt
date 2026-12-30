@@ -45,6 +45,12 @@ class PlaybackService : Service() {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = sendCommand(CMD_PLAY)
                 override fun onPause() = sendCommand(CMD_PAUSE)
+                override fun onCustomAction(action: String, extras: android.os.Bundle?) {
+                    when (action) {
+                        CMD_BACK -> sendCommand(CMD_BACK)
+                        CMD_FWD -> sendCommand(CMD_FWD)
+                    }
+                }
                 override fun onFastForward() = sendCommand(CMD_FWD)
                 override fun onRewind() = sendCommand(CMD_BACK)
                 override fun onSkipToNext() = sendCommand(CMD_NEXT)
@@ -92,6 +98,10 @@ class PlaybackService : Service() {
                         PlaybackState.ACTION_PLAY_PAUSE or
                         PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or
                         PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                .addCustomAction(PlaybackState.CustomAction.Builder(
+                    CMD_BACK, getString(R.string.previous), android.R.drawable.ic_media_rew).build())
+                .addCustomAction(PlaybackState.CustomAction.Builder(
+                    CMD_FWD, getString(R.string.next), android.R.drawable.ic_media_ff).build())
                 .setState(
                     if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f
